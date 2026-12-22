@@ -10,6 +10,22 @@ jobs:
     steps:
       - name: Clone upstream source
         run: git clone --depth 1 https://github.com/spieglt/FlyingCarpet.git upstream
+      - name: Patch Swift type-check timeout
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("upstream/Apple/shared/Discovery.swift")
+          s = p.read_text()
+          old = """        let timestamp = UInt64(bytes[offset]) << 56 | UInt64(bytes[offset+1]) << 48 |
+                         UInt64(bytes[offset+2]) << 40 | UInt64(bytes[offset+3]) << 32 |
+                         UInt64(bytes[offset+4]) << 24 | UInt64(bytes[offset+5]) << 16 |
+                         UInt64(bytes[offset+6]) << 8 | UInt64(bytes[offset+7])"""
+          new = """        var timestamp: UInt64 = 0
+          for i in 0..<8 { timestamp = (timestamp << 8) | UInt64(bytes[offset + i]) }"""
+          assert old in s, "pattern not found"
+          p.write_text(s.replace(old, new))
+          print("patched")
+          PY
       - name: Build unsigned iOS app
         run: |
           xcodebuild \
